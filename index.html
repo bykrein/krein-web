@@ -154,23 +154,27 @@ h1 .acc{color:var(--lilac);text-shadow:0 0 44px rgba(155,92,246,.55)}
   transition:background .25s,color .25s,box-shadow .25s;-webkit-tap-highlight-color:transparent}
 @media (hover:hover){.tab:hover{color:#fff}}
 .tab[aria-selected="true"]{background:var(--lilac);color:var(--ink);box-shadow:0 6px 22px var(--glow)}
-.reel{position:absolute;inset:0;background:#07050c}
-.reel[hidden]{display:none}
-.reel video,.reel iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:contain;background:#07050c}
+.reel{position:absolute;inset:0;background:rgba(7,5,12,0);opacity:0;pointer-events:none;transition:opacity .45s var(--ease),background-color .45s var(--ease)}
+.reel.on{opacity:1;pointer-events:auto}
+.reel.is-live{background:#07050c}
+.reel.is-soon{background:rgba(7,5,12,.82)}
+.reel video,.reel iframe{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:contain;background:transparent}
+.reel video{opacity:0;transition:opacity .45s var(--ease)}
+.reel video.live{opacity:1}
 .soon{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:10px 16px;border:1px solid rgba(212,168,255,.5);border-radius:999px;background:rgba(21,13,36,.88);
   font:500 12px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#ecd9ff;text-align:center;white-space:nowrap}
 .soon[hidden]{display:none}
 .reel-ctl{display:flex;gap:8px;justify-content:flex-end}
 .reel>.reel-ctl{position:absolute;right:12px;bottom:46px;z-index:2}
 .reel-ctl[hidden]{display:none}
-.hero-ctl{width:100%;max-width:520px;margin-top:22px}
-.hero-ctl:empty{display:none}
-.hero-ctl+.tabs{margin-top:14px}
+.hero-ctl{width:100%;max-width:520px;margin-top:16px;min-height:34px}
+.hero-ctl+.tabs{margin-top:12px}
+.reel-ctl{animation:fin .4s var(--ease) both}
+@keyframes fin{from{opacity:0}to{opacity:1}}
 .reel-btn{min-height:34px;padding:0 12px;border:1px solid var(--line2);border-radius:999px;background:rgba(10,9,13,.78);color:#fff;font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;cursor:pointer;
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:background .2s,color .2s}
 @media (hover:hover){.reel-btn:hover{background:var(--lilac);color:var(--ink)}}
 .reel-btn[hidden]{display:none}
-.tile.is-video .hero-media{visibility:hidden}
 @media (max-width:640px){.tabs{max-width:none}.tab{font-size:12px;letter-spacing:.06em}}
 
 /* ---------- secciones ---------- */
@@ -378,7 +382,7 @@ footer{margin-top:64px;border-top:1px solid var(--line);padding:24px 0 40px}
             <figure class="tile" id="showcase" data-media>
               <img class="hero-media" src="hoy-vamo.jpg" alt="Cover art Hoy vamo de Kay LMK, tonos morados" width="1000" height="1000" fetchpriority="high">
               <div class="tile-fb" aria-hidden="true"><svg viewBox="0 0 64 64"><use href="#k-emblem"/></svg></div>
-              <div class="reel" id="reel" hidden></div>
+              <div class="reel" id="reel"></div>
               <figcaption class="cap"><span id="cap-l">Hoy vamo — Kay LMK</span><span id="cap-r">KREIN / Fig. 01</span></figcaption>
             </figure>
           </div>
@@ -788,7 +792,9 @@ window.KREIN_EMB={"logo-krein.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     var snd=document.createElement('button');snd.type='button';snd.className='reel-btn';snd.textContent='Sonido: off';snd.setAttribute('aria-pressed','false');
     var pl=document.createElement('button');pl.type='button';pl.className='reel-btn';pl.textContent='Pausa';
     ctl.appendChild(snd);ctl.appendChild(pl);
-    function fail(){soon.hidden=false;ctl.hidden=true;v.style.display='none';}
+    function fail(){soon.hidden=false;ctl.hidden=true;v.style.display='none';box.classList.remove('is-live');box.classList.add('is-soon');}
+    v.addEventListener('playing',function(){v.classList.add('live');box.classList.remove('is-soon');box.classList.add('is-live');});
+    if(reduce){v.addEventListener('loadeddata',function(){v.classList.add('live');box.classList.remove('is-soon');box.classList.add('is-live');});}
     v.addEventListener('error',fail);
     v.addEventListener('stalled',function(){});
     snd.addEventListener('click',function(){
@@ -824,14 +830,23 @@ window.KREIN_EMB={"logo-krein.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEU
     var tile=d.getElementById('showcase');if(!tile)return;
     var reel=d.getElementById('reel'),capL=d.getElementById('cap-l'),capR=d.getElementById('cap-r');
     var tabs=[].slice.call(d.querySelectorAll('.tab'));
-    var current=null;
+    var current=null,timer=null;
     function select(name,focus){
       var cfg=SHOWCASE[name];if(!cfg)return;
       tabs.forEach(function(t){var on=t.getAttribute('data-tab')===name;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;if(on&&focus)t.focus();});
-      if(current){current.destroy();current=null;}
+      clearTimeout(timer);
       capL.textContent=cfg.capL;capR.textContent=cfg.capR;
-      if(name==='cover'){reel.hidden=true;tile.classList.remove('is-video');return;}
-      reel.hidden=false;tile.classList.add('is-video');
+      if(name==='cover'){
+        /* desvanece el video y recién después lo libera: sin saltos ni cortes */
+        reel.classList.remove('on');
+        timer=setTimeout(function(){
+          if(current){current.destroy();current=null;}
+          reel.classList.remove('is-live','is-soon');
+        },480);
+        return;
+      }
+      if(current){current.destroy();current=null;}
+      reel.classList.add('on');
       current=KR.mountVideo(reel,cfg,d.getElementById('reel-ctl'));
     }
     tabs.forEach(function(t,i){
